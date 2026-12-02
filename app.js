@@ -88,17 +88,38 @@ async function renderGroups(sequence){
  rooms=(members||[]).map(x=>x.chat_groups).filter(Boolean);
  if(currentRoom&&!rooms.some(r=>r.id===currentRoom))currentRoom=null;
  if(currentRoom){await renderGroupWorkspace();return}
- const directory=await db.rpc('public_group_directory');
- const publicGroups=(directory.data||[]).filter(g=>!rooms.some(r=>r.id===g.id));
- let cards=rooms.map(r=>'<button class="group-card" data-room="'+r.id+'"><div class="group-logo">'+(r.logo_url?'<img src="'+escapeHTML(r.logo_url)+'" alt="">':'💡')+'</div><div class="group-card-info"><b>'+escapeHTML(r.name)+'</b><small>'+escapeHTML(r.description||'Grupo escolar')+'</small><span class="muted">'+(r.visibility==='public'?'Público':'Privado')+' · Abrir grupo →</span></div></button>').join('');
- let discovered=publicGroups.map(g=>'<article class="group-card"><div class="group-logo">'+(g.logo_url?'<img src="'+escapeHTML(g.logo_url)+'" alt="">':'🌟')+'</div><div class="group-card-info"><b>'+escapeHTML(g.name)+'</b><small>'+escapeHTML(g.description||'Grupo público')+'</small><span class="muted">'+g.member_count+' integrantes</span><button class="btn btn-dark btn-small" data-join-public="'+g.id+'" data-public-name="'+escapeHTML(g.name)+'">Unirme</button></div></article>').join('');
+ const [pubRes,privRes]=await Promise.all([db.rpc('public_group_directory'),db.rpc('private_group_directory')]);
+ if(pubRes.error||privRes.error){$('#main').innerHTML=titleBlock('Grupos','No se pudieron cargar los grupos para descubrir.')+'<div class="panel-card">'+escapeHTML(pubRes.error?.message||privRes.error?.message||'Error desconocido')+'</div>';return}
+ const sortRecent=(a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0);
+ const publicGroups=(pubRes.data||[]).filter(g=>!rooms.some(r=>r.id===g.id)).sort(sortRecent);
+ const privateGroups=(privRes.data||[]).filter(g=>!rooms.some(r=>r.id===g.id)).sort(sortRecent);
+ const joined=[...rooms].sort(sortRecent);
+ const card=(g,kind)=>'<article class="group-card group-directory-card" data-group-search="'+escapeHTML((g.name+' '+(g.description||'')).toLowerCase())+'"><div class="group-logo">'+(g.logo_url?'<img src="'+escapeHTML(g.logo_url)+'" alt="">':(kind==='private'?'🔒':'🌟'))+'</div><div class="group-card-info"><b>'+escapeHTML(g.name)+'</b><small>'+escapeHTML(g.description||'Grupo escolar')+'</small><span class="muted">'+(kind==='private'?'Privado · requiere contraseña':'Público · cualquiera puede unirse')+' · '+Number(g.member_count||0)+' integrantes</span><button class="btn btn-dark btn-small" data-discover-group="'+g.id+'" data-kind="'+kind+'" data-name="'+escapeHTML(g.name)+'">'+(kind==='private'?'Ver y unirme':'Unirme')+'</button></div></article>';
+ const joinedCards=joined.map(r=>'<button class="group-card" data-room="'+r.id+'"><div class="group-logo">'+(r.logo_url?'<img src="'+escapeHTML(r.logo_url)+'" alt="">':'💡')+'</div><div class="group-card-info"><b>'+escapeHTML(r.name)+'</b><small>'+escapeHTML(r.description||'Grupo escolar')+'</small><span class="muted">'+(r.visibility==='public'?'Público':'Privado')+' · Abrir grupo →</span></div></button>').join('');
  $('#main').innerHTML=titleBlock('Mis grupos','Acá están los grupos a los que te uniste. Cada grupo tiene su propio chat, votaciones y candidatos.','<button class="btn btn-dark" id="createGroup">＋ Crear grupo</button>')+
- '<div class="cards-grid group-cards">'+(cards||'<div class="empty">Todavía no te uniste a ningún grupo.</div>')+'</div>'+
- '<section class="section-head"><div><p class="eyebrow">DESCUBRIR</p><h2>Grupos públicos</h2></div><button class="btn btn-light btn-small" id="joinPrivate">Unirme a un grupo privado</button></section>'+
- '<div class="cards-grid group-cards">'+(discovered||'<div class="empty">No hay otros grupos públicos por ahora.</div>')+'</div>';
- $('#createGroup').onclick=createGroupModal;$('#joinPrivate').onclick=joinGroupModal;
+ '<div class="cards-grid group-cards">'+(joinedCards||'<div class="empty">Todavía no te uniste a ningún grupo.</div>')+'</div>'+
+ '<section class="panel-card group-discovery"><div class="field"><label for="groupSearch">Buscar grupos</label><input id="groupSearch" type="search" placeholder="Escribí el nombre de un grupo…"></div>'+
+ '<section class="section-head"><div><p class="eyebrow">DESCUBRIR</p><h2>Grupos públicos</h2><small class="muted">Los más nuevos aparecen primero.</small></div></section>'+
+ '<div id="publicGroupList" class="group-directory-scroll">'+(publicGroups.map(g=>card(g,'public')).join('')||'<div class="empty">No hay grupos públicos por ahora.</div>')+'</div>'+
+ '<section class="section-head"><div><p class="eyebrow">CON CONTRASEÑA</p><h2>Grupos privados</h2><small class="muted">Los más nuevos aparecen primero.</small></div></section>'+
+ '<div id="privateGroupList" class="group-directory-scroll">'+(privateGroups.map(g=>card(g,'private')).join('')||'<div class="empty">No hay grupos privados por ahora.</div>')+'</div></section>';
+ $('#createGroup').onclick=createGroupModal;
  $$('[data-room]').forEach(b=>b.onclick=()=>{currentRoom=b.dataset.room;currentGroupTab='chat';renderGroups()});
- $$('[data-join-public]').forEach(b=>b.onclick=async()=>{const {error}=await db.rpc('join_chat_group',{group_name:b.dataset.publicName,group_password_hash:null});if(error){toast(error.message);return}currentRoom=b.dataset.joinPublic;currentGroupTab='chat';toast('¡Te uniste al grupo!');await renderGroups()});
+ $('#groupSearch').oninput=()=>{const term=$('#groupSearch').value.trim().toLowerCase();$$('[data-group-search]').forEach(el=>el.classList.toggle('hidden',!el.dataset.groupSearch.includes(term)))};
+ $$('[data-discover-group]').forEach(b=>b.onclick=async()=>{
+  const isPrivate=b.dataset.kind==='private';
+  if(!isPrivate){
+   if(!confirm('¿Querés unirte al grupo público "'+b.dataset.name+'"?'))return;
+   const {data,error}=await db.rpc('join_chat_group',{group_name:b.dataset.name,group_password_hash:null});
+   if(error){toast(error.message);return}
+   currentRoom=data;currentGroupTab='chat';toast('¡Te uniste al grupo!');await renderGroups();return;
+  }
+  const groupName=b.dataset.name;
+  modal('Unirme a un grupo privado','<p class="muted">Este grupo es privado. Ingresá su contraseña para poder unirte.</p><form id="privateJoinForm"><div class="field"><label>Grupo</label><input value="'+escapeHTML(groupName)+'" disabled></div><div class="field"><label>Contraseña</label><input name="password" type="password" autocomplete="current-password" required></div><button class="btn btn-dark" id="privateJoinSubmit" disabled>Unirme al grupo</button></form>');
+  const form=$('#privateJoinForm'),passwordInput=form.elements.password,submit=$('#privateJoinSubmit');
+  passwordInput.oninput=()=>{submit.disabled=!passwordInput.value.trim()};
+  form.onsubmit=async e=>{e.preventDefault();if(!passwordInput.value.trim())return;submit.disabled=true;const password_hash=await sha256(passwordInput.value);const {data,error}=await db.rpc('join_chat_group',{group_name:groupName,group_password_hash:password_hash});if(error){toast('No se pudo unir: '+error.message);submit.disabled=false;return}closeModal();currentRoom=data;currentGroupTab='chat';toast('¡Te uniste al grupo!');await renderGroups()};
+ });
 }
 async function renderGroupWorkspace(){
  const room=rooms.find(r=>r.id===currentRoom);if(!room){currentRoom=null;await renderGroups();return}
