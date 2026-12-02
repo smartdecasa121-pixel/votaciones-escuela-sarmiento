@@ -53,3 +53,15 @@ button.group-card{cursor:pointer}
 .permission-line input{accent-color:#c59a00;width:17px;height:17px}
 .group-tab-content .cards-grid{margin-top:18px}
 @media(max-width:680px){.group-workspace-head{align-items:flex-start}.group-identity{order:2;flex-basis:100%}.group-workspace-head>#ownerGroupSettings,.group-workspace-head>#leaveGroup{margin-left:auto}.group-card{padding:13px}}
+
+
+/* Directorio de grupos: listas independientes con desplazamiento */
+.group-directory-scroll{display:grid;gap:12px;max-height:390px;overflow-y:auto;overscroll-behavior:contain;padding:4px 10px 10px 2px;scrollbar-gutter:stable}
+.group-directory-scroll::-webkit-scrollbar{width:10px}
+.group-directory-scroll::-webkit-scrollbar-thumb{background:#c9bd83;border-radius:20px;border:2px solid #f8f5e9}
+.group-directory-scroll::-webkit-scrollbar-track{background:#f3efdf;border-radius:20px}
+.group-directory-card{width:100%;text-align:left}
+.group-discovery{margin-top:24px}
+.group-discovery .section-head{margin:22px 0 10px}
+.group-directory-card .group-card-info>span{display:block;margin:5px 0 10px}
+#groupSearch{width:100%}
