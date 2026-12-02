@@ -102,9 +102,9 @@ function restoreAndTranslateAll(){
  document.title=current==='es'?'Votaciones Escuela Sarmiento':translateText('Votaciones Escuela Sarmiento');
  busy=false;
 }
-function setLanguage(code){
+function setLanguage(code,persist=true){
  current=CODES.includes(code)?code:'es';
- try{localStorage.setItem(STORAGE_KEY,current)}catch(e){}
+ if(persist){try{localStorage.setItem(STORAGE_KEY,current)}catch(e){}}
  restoreAndTranslateAll();
  document.documentElement.lang=current;document.documentElement.dir=current==='ar'?'rtl':'ltr';
 }
@@ -145,8 +145,8 @@ const observer=new MutationObserver(records=>{
 function init(){
  const stored=(()=>{try{return localStorage.getItem(STORAGE_KEY)}catch(e){return null}})();
  const profileLanguage=window.profile?.language;
- setLanguage(stored||profileLanguage||'es');
- window.addEventListener('vse-profile-loaded',event=>{let hasLocal=false;try{hasLocal=Boolean(localStorage.getItem(STORAGE_KEY))}catch(e){}if(!hasLocal&&event.detail?.language)setLanguage(event.detail.language)});
+ setLanguage(stored||profileLanguage||'es',Boolean(stored));
+ window.addEventListener('vse-profile-loaded',event=>{let hasLocal=false;try{hasLocal=Boolean(localStorage.getItem(STORAGE_KEY))}catch(e){}if(!hasLocal&&event.detail?.language)setLanguage(event.detail.language,true)});
  translateTree(document.body);
  observer.observe(document.body,{childList:true,subtree:true,characterData:true});
  const settingsObserver=new MutationObserver(()=>{const select=document.getElementById('settingsLanguage');if(select)populateLanguageSelect(select)});
