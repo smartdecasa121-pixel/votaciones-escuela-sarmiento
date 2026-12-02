@@ -121,11 +121,14 @@ function saveLanguage(){
  const btn=document.getElementById('saveLanguage');if(btn){btn.textContent=translateText('Guardar idioma');}
  const account=window.vseSupabaseClient;
  if(window.db&&typeof window.db.rpc==='function'){
-  window.db.rpc('update_account_language',{p_language:value}).then(({error})=>{
-   if(error){if(window.toast)window.toast(current==='es'?'Idioma guardado en este dispositivo. No se pudo sincronizar con la cuenta.':translateText('Idioma guardado')+'.');return}
+  window.db.rpc('update_account_language',{p_language:value}).then(async({error})=>{
+   if(error&&window.db.from){
+    const fallback=await window.db.from('profiles').update({language:value}).eq('user_id',(await window.db.auth.getUser()).data.user?.id);
+    if(fallback.error){if(window.toast)window.toast(current==='es'?'Idioma guardado en este dispositivo; no se pudo sincronizar con la cuenta.':'Language saved on this device; account sync failed.');return}
+   }
    if(window.profile)window.profile.language=value;
    if(window.toast)window.toast(translateText('Idioma')+': '+LANGUAGES.find(l=>l.code===value).name);
-  }).catch(()=>{});
+  }).catch(()=>{if(window.toast)window.toast('Idioma guardado en este dispositivo.')});
  }else if(window.toast){window.toast(translateText('Idioma')+': '+LANGUAGES.find(l=>l.code===value).name)}
 }
 document.addEventListener('click',function(event){
