@@ -106,7 +106,7 @@ function setLanguage(code){
  current=CODES.includes(code)?code:'es';
  try{localStorage.setItem(STORAGE_KEY,current)}catch(e){}
  restoreAndTranslateAll();
- document.documentElement.lang=current;
+ document.documentElement.lang=current;document.documentElement.dir=current==='ar'?'rtl':'ltr';
 }
 function populateLanguageSelect(select){
  if(!select||select.dataset.i18nReady==='true')return;
@@ -143,6 +143,7 @@ function init(){
  const stored=(()=>{try{return localStorage.getItem(STORAGE_KEY)}catch(e){return null}})();
  const profileLanguage=window.profile?.language;
  setLanguage(stored||profileLanguage||'es');
+ window.addEventListener('vse-profile-loaded',event=>{let hasLocal=false;try{hasLocal=Boolean(localStorage.getItem(STORAGE_KEY))}catch(e){}if(!hasLocal&&event.detail?.language)setLanguage(event.detail.language)});
  translateTree(document.body);
  observer.observe(document.body,{childList:true,subtree:true,characterData:true});
  const settingsObserver=new MutationObserver(()=>{const select=document.getElementById('settingsLanguage');if(select)populateLanguageSelect(select)});
