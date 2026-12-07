@@ -111,7 +111,7 @@ async function renderGroups(sequence){
  $('#groupSearch').oninput=()=>{const term=$('#groupSearch').value.trim().toLowerCase();$$('[data-group-search]').forEach(el=>el.classList.toggle('hidden',!el.dataset.groupSearch.includes(term)))};
  $$('[data-discover-group]').forEach(b=>b.onclick=async()=>{
   if(!confirm('¿Querés unirte al grupo mundial "'+b.dataset.name+'"?'))return;
-  const {data,error}=await db.rpc('join_chat_group',{group_name:b.dataset.name,group_password_hash:null});
+  const {data,error}=await db.rpc('join_world_group',{p_group_id:b.dataset.discoverGroup});
   if(error){toast(error.message);return}
   currentRoom=data;currentGroupTab='chat';toast('¡Te uniste al grupo!');await renderGroups();
  });
@@ -119,7 +119,8 @@ async function renderGroups(sequence){
 async function renderGroupWorkspace(){
  const room=rooms.find(r=>r.id===currentRoom);if(!room){currentRoom=null;await renderGroups();return}
  const memberCount=await db.rpc('group_member_count',{p_group_id:room.id});const count=memberCount.data??0;
- const head='<div class="group-workspace-head"><button class="btn btn-light btn-small" id="backToGroups">← Mis grupos</button><div class="group-identity"><div class="group-logo large">'+(room.logo_url?'<img src="'+escapeHTML(room.logo_url)+'" alt="">':'💡')+'</div><div><h1>'+escapeHTML(room.name)+'</h1><p>'+escapeHTML(room.description||'')+'</p><small>'+(count??0)+' integrantes · '+(room.group_type==='direct'?'Chat privado · 2 personas':room.group_type==='private'?'Grupo privado · solo invitados':'Grupo mundial · público')+'</small></div></div>'+(room.group_type!=='direct'&&room.created_by===user.id?'<button class="btn btn-light btn-small" id="ownerGroupSettings">⚙ Configurar grupo</button>':'<button class="btn btn-light btn-small danger" id="leaveGroup">'+(room.group_type==='direct'?'Salir del chat':'Salir del grupo')+'</button>')+'</div>';
+ const head='<div class="group-workspace-head"><button class="btn btn-light btn-small" id="backToGroups">← Mis grupos</button><div class="group-identity"><div class="group-logo large">'+(room.logo_url?'<img src="'+escapeHTML(room.logo_url)+'" alt="">':room.group_type==='direct'?'💬':room.group_type==='private'?'🔒':'🌎')+'</div><div><h1>'+escapeHTML(room.name)+'</h1><p>'+escapeHTML(room.description||'')+'</p><small>'+(count??0)+' integrantes · '+(room.group_type==='direct'?'Chat privado · 2 personas':room.group_type==='private'?'Grupo privado · solo invitados':'Grupo mundial · público')+'</small></div></div>'+(room.group_type!=='direct'&&room.created_by===user.id?'<button class="btn btn-light btn-small" id="ownerGroupSettings">⚙ Configurar grupo</button>':'<button class="btn btn-light btn-small danger" id="leaveGroup">'+(room.group_type==='direct'?'Salir del chat':'Salir del grupo')+'</button>')+'</div>';
+ if(room.group_type==='direct')currentGroupTab='chat';
  const visibleTabs=room.group_type==='direct'?['chat']:['chat','votaciones','candidatos'];
  const tabs=visibleTabs.map(t=>'<button data-group-tab="'+t+'" class="'+(currentGroupTab===t?'active':'')+'">'+(t==='chat'?'Chat':t==='votaciones'?'Votaciones':'Candidatos')+'</button>').join('');
  $('#main').innerHTML=titleBlock('Grupos','')+'<div class="group-workspace">'+head+'<nav class="group-tabs">'+tabs+'</nav><section id="groupTabContent" class="panel-card group-tab-content"><div class="loading">Cargando…</div></section></div>';
@@ -395,8 +396,24 @@ function settingsModal(){
  $('#settingsNotifications').onclick=()=>notificationsModal();
  $('#logoutSettings').onclick=logout;
 }
-async function logout(){await db.auth.signOut();user=null;profile=null;currentRoom=null;if(window.roomChannel){db.removeChannel(window.roomChannel);window.roomChannel=null;window.roomChannelRoom=null}renderAuthUI();closeModal();toast('Sesión cerrada.');go('inicio')}
+
+async function syncMembershipRealtime(){
+ if(!db)return;
+ if(window.membershipChannel){db.removeChannel(window.membershipChannel);window.membershipChannel=null}
+ if(!user)return;
+ const memberUserId=user.id;
+ window.membershipChannel=db.channel('memberships-'+memberUserId)
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'group_members',filter:'user_id=eq.'+memberUserId},payload=>{
+   if(user?.id!==memberUserId)return;
+   if(payload.new?.group_id!==currentRoom){
+    toast('Te agregaron a un grupo o chat.');
+    if(currentView==='grupos'&&!currentRoom)renderGroups();
+   }
+  }).subscribe();
+}
+
+async function logout(){await db.auth.signOut();user=null;profile=null;currentRoom=null;if(window.roomChannel){db.removeChannel(window.roomChannel);window.roomChannel=null;window.roomChannelRoom=null}if(window.membershipChannel){db.removeChannel(window.membershipChannel);window.membershipChannel=null}renderAuthUI();closeModal();toast('Sesión cerrada.');go('inicio')}
 document.addEventListener('click',e=>{const goBtn=e.target.closest('[data-go]');if(goBtn)go(goBtn.dataset.go);const nav=e.target.closest('[data-view]');if(nav)go(nav.dataset.view);const voteBtn=e.target.closest('[data-vote]');if(voteBtn)vote(voteBtn.dataset.vote)});
 $('#settingsBtn').onclick=settingsModal;$('#notificationsBtn').onclick=notificationsModal;$('#authBtn').onclick=()=>user?logout():authModal('login');
-async function boot(){if('serviceWorker'in navigator){window.vseServiceWorker=navigator.serviceWorker.register('/sw.js').catch(error=>{console.warn('Service worker unavailable',error);return null})}if(!configured()){$('#connectionLabel').textContent='Falta configurar';renderView();return}db=window.supabase.createClient(CONFIG.url,CONFIG.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});window.db=db;try{await refreshUser();$('#connectionLabel').textContent='Supabase conectado';$('.dot')?.classList.add('online');db.auth.onAuthStateChange(()=>{setTimeout(async()=>{await refreshUser();if(!user&&window.roomChannel){db.removeChannel(window.roomChannel);window.roomChannel=null;window.roomChannelRoom=null}await renderView()},0)});await renderView();if(location.hash)handleHashRoute()}catch(e){console.error(e);$('#connectionLabel').textContent='Error de conexión';toast('No se pudo conectar con Supabase. Revisá la configuración.')}}
+async function boot(){if('serviceWorker'in navigator){window.vseServiceWorker=navigator.serviceWorker.register('/sw.js').catch(error=>{console.warn('Service worker unavailable',error);return null})}if(!configured()){$('#connectionLabel').textContent='Falta configurar';renderView();return}db=window.supabase.createClient(CONFIG.url,CONFIG.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});window.db=db;try{await refreshUser();await syncMembershipRealtime();$('#connectionLabel').textContent='Supabase conectado';$('.dot')?.classList.add('online');db.auth.onAuthStateChange(()=>{setTimeout(async()=>{await refreshUser();await syncMembershipRealtime();if(!user&&window.roomChannel){db.removeChannel(window.roomChannel);window.roomChannel=null;window.roomChannelRoom=null}await renderView()},0)});await renderView();if(location.hash)handleHashRoute()}catch(e){console.error(e);$('#connectionLabel').textContent='Error de conexión';toast('No se pudo conectar con Supabase. Revisá la configuración.')}}
 boot();
