@@ -72,3 +72,9 @@ button.group-card{cursor:pointer}
 .group-create-actions .btn{min-height:42px}
 .group-create-actions .btn:hover{transform:translateY(-1px)}
 @media(max-width:680px){.group-create-actions{display:grid;grid-template-columns:1fr}.group-create-actions .btn{width:100%}}
+
+/* Administración de integrantes */
+details{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+details summary{cursor:pointer;font-weight:800;color:var(--muted);font-size:13px;padding:7px 0}
+details .list-item{padding:8px 0}
+details .list-item small{display:block;margin-top:3px}
